@@ -1,0 +1,473 @@
+{% extends "base_dashboard.html" %}
+{% load static %}
+
+{% block extra_head %}
+    <style>
+        /* Custom styles for the notification modal (if still in use for other pages) */
+        #scanNotificationModal .modal-dialog {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            margin: 0;
+            transform: translateX(100%); /* Start off-screen to the right */
+            transition: transform 0.3s ease-out;
+            pointer-events: none; /* Allow clicks through when hidden */
+        }
+        #scanNotificationModal.show .modal-dialog {
+            transform: translateX(0); /* Slide in */
+            pointer-events: auto; /* Enable clicks when shown */
+        }
+        #scanNotificationModal .modal-content {
+            border-radius: 0.5rem;
+            box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.15);
+        }
+        #scanNotificationModal .modal-header {
+            border-bottom: none;
+            padding-bottom: 0;
+        }
+        #scanNotificationModal .modal-body {
+            padding-top: 0;
+        }
+    </style>
+{% endblock %}
+
+{% block sidebar %}
+    {% include "sidebar.html" %}
+{% endblock %}
+
+{% block main_content %}
+    <div class="row">
+        <div class="col-lg-3">
+            <div class="card w-100">
+                <div class="card-body">
+                    <div class="d-md-flex align-items-center">
+                        <div>
+                            <h4 class="card-title">Total Student</h4>
+                            <h3 class="mb-0" id="total-students-amount">{{ students|length }}</h3> {# Added ID for JS update #}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="row">
+        <div class="col-lg-12">
+            <div class="card w-100">
+                <div class="card-body">
+                    <div class="d-md-flex align-items-center">
+                        <div>
+                            <h4 class="card-title">Students</h4>
+                        </div>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table mb-0 text-nowrap varient-table align-middle fs-3" id="studentsTable"> {# Changed ID to studentsTable #}
+                            <thead>
+                                <tr>
+                                    <th scope="col" class="px-0 text-muted">ID</th>
+                                    <th scope="col" class="px-0 text-muted">Name</th>
+                                    <th scope="col" class="px-0 text-muted">RFID ID</th>
+                                    <th scope="col" class="px-0 text-muted text-end">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for student in students %}
+                                <tr id="student-row-{{ student.rfid_uid }}">
+                                    <td class="px-0">
+                                        <div class="d-flex align-items-center">
+                                            <div class="ms-3">
+                                                <h6 class="mb-0 fw-bolder">{{ student.student_id|default:'N/A' }}</h6>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td class="px-0">
+                                        <div class="d-flex align-items-center">
+                                            <img src="{{ student.image.url|default:'/static/assets/images/profile/default-user.jpg' }}" {# Updated default image path #}
+                                                 class="rounded-circle"
+                                                 width="40"
+                                                 height="40"
+                                                 alt="{{ student.name|default:'Unnamed Student' }}"
+                                                 style="object-fit: cover;"
+                                            />
+                                            <div class="ms-3">
+                                                <h6 class="mb-0 fw-bolder">{{ student.name|default:'Unnamed Student' }}</h6>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td class="px-0">
+                                        <div class="d-flex align-items-center">
+                                            <div class="">
+                                                <h6 class="mb-0 fw-bolder">{{ student.rfid_uid }}</h6>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td class="px-0 text-dark fw-medium text-end">
+                                        <button class="btn btn-warning edit-btn"
+                                                data-bs-toggle="modal"
+                                                data-bs-target="#editStudentModal"
+                                                data-rfid-uid="{{ student.rfid_uid }}"
+                                                data-student-name="{{ student.name|default:'' }}"
+                                                data-student-id="{{ student.student_id|default:'' }}"
+                                                data-student-image-url="{{ student.image.url|default:'' }}">
+                                            Edit
+                                        </button>
+                                        <button class="btn btn-danger delete-btn" {# Changed class to delete-btn #}
+                                                data-bs-toggle="modal"
+                                                data-bs-target="#confirmDeleteModal" {# Linked to new delete confirmation modal #}
+                                                data-rfid-uid="{{ student.rfid_uid }}"
+                                                data-student-name="{{ student.name|default:'Unnamed Student' }}">
+                                            Delete
+                                        </button>
+                                    </td>
+                                </tr>
+                                {% empty %}
+                                <tr id="no-students-row">
+                                    <td colspan="5" class="text-center">No students found.</td> {# Updated colspan #}
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Edit Student Modal -->
+    <div class="modal fade" id="editStudentModal" tabindex="-1" aria-labelledby="editStudentModalLabel" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="editStudentModalLabel">Edit Student</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <form id="editStudentForm" enctype="multipart/form-data">
+                        {% csrf_token %}
+                        <input type="hidden" id="editModalRfidUid" name="rfid_uid">
+
+                        <div class="mb-3">
+                            <label for="editModalRfidUidDisplay" class="form-label">RFID UID</label>
+                            <input type="text" class="form-control" id="editModalRfidUidDisplay" readonly>
+                        </div>
+                        <div class="mb-3">
+                            <label for="editModalStudentIdDisplay" class="form-label">Student ID</label>
+                            <input type="text" class="form-control" id="editModalStudentIdDisplay" required>
+                        </div>
+                        <div class="mb-3">
+                            <label for="editModalStudentName" class="form-label">Student Name</label>
+                            <input type="text" class="form-control" id="editModalStudentName" name="name" required>
+                        </div>
+                        <div class="mb-3">
+                            <label for="editModalStudentImage" class="form-label">Student Image</label>
+                            <input type="file" class="form-control" id="editModalStudentImage" name="image" accept="image/*">
+                            <div id="editCurrentImagePreview" class="mt-2 text-center">
+                                <img src="" alt="Current Image" class="img-thumbnail" style="max-width: 100px; max-height: 100px;">
+                                <p class="text-muted small">Current image (will be replaced if new image uploaded)</p>
+                            </div>
+                        </div>
+                    </form>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                    <button type="button" class="btn btn-primary" id="saveEditedStudentBtn">Save changes</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Custom Delete Confirmation Modal -->
+    <div class="modal fade" id="confirmDeleteModal" tabindex="-1" aria-labelledby="confirmDeleteModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-sm">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="confirmDeleteModalLabel">Confirm Deletion</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <p>Are you sure you want to delete <strong id="deleteStudentNameDisplay"></strong> (RFID UID: <strong id="deleteRfidUidDisplay"></strong>)? This action cannot be undone.</p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-danger" id="confirmDeleteBtn">Delete</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Generic Custom Message Box Modal (for alerts) -->
+    <div class="modal fade" id="customMessageBoxModal" tabindex="-1" aria-labelledby="customMessageBoxModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-sm">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title text-white" id="customMessageBoxModalLabel">Message</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body" id="customMessageBoxBody">
+                    <!-- Message content will be inserted here -->
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-primary" data-bs-dismiss="modal">OK</button>
+                </div>
+            </div>
+        </div>
+    </div>
+{% endblock %}
+
+{% block extra_js %}
+    <!-- Bootstrap Bundle with Popper (if not already included in base_dashboard.html) -->
+    <script>
+        $(document).ready(function() {
+            // Main table elements
+            const studentsTableBody = $('#studentsTable tbody');
+            const totalStudentsCount = $('#total-students-amount'); // Updated ID
+
+            // Edit Student Modal elements
+            const editStudentModal = $('#editStudentModal');
+            const editModalRfidUidInput = $('#editModalRfidUid');
+            const editModalRfidUidDisplay = $('#editModalRfidUidDisplay');
+            const editModalStudentIdDisplay = $('#editModalStudentIdDisplay');
+            const editModalStudentNameInput = $('#editModalStudentName');
+            const editModalStudentImageInput = $('#editModalStudentImage');
+            const editCurrentImagePreview = $('#editCurrentImagePreview');
+            const editCurrentImagePreviewImg = editCurrentImagePreview.find('img');
+            const saveEditedStudentBtn = $('#saveEditedStudentBtn');
+
+            // Delete Confirmation Modal elements
+            const confirmDeleteModal = $('#confirmDeleteModal');
+            const deleteRfidUidDisplay = $('#deleteRfidUidDisplay');
+            const deleteStudentNameDisplay = $('#deleteStudentNameDisplay');
+            const confirmDeleteBtn = $('#confirmDeleteBtn');
+            let rfidUidToDelete = ''; // Variable to store the UID of the student to be deleted
+
+            // Generic Custom Message Box Modal elements (for alerts)
+            const customMessageBoxModal = $('#customMessageBoxModal');
+            const customMessageBoxModalLabel = $('#customMessageBoxModalLabel');
+            const customMessageBoxBody = $('#customMessageBoxBody');
+
+            // --- Helper Functions ---
+
+            // Function to show a generic custom message box (replaces native alert)
+            function showCustomMessageBox(title, message, type = 'info') {
+                customMessageBoxModalLabel.text(title);
+                customMessageBoxBody.text(message);
+                customMessageBoxModal.find('.modal-header').removeClass('bg-success bg-danger bg-info bg-warning').addClass(`bg-${type}`);
+                customMessageBoxModal.find('.modal-title').removeClass('text-white').addClass('text-white');
+                customMessageBoxModal.modal('show');
+            }
+
+            // Function to format datetime string (if needed for other fields)
+            function formatDateTime(datetimeString) {
+                if (!datetimeString) return 'N/A';
+                const options = { year: 'numeric', month: 'long', day: 'numeric', hour: 'numeric', minute: 'numeric', hour12: true };
+                return new Date(datetimeString).toLocaleString(undefined, options);
+            }
+
+            // Function to refresh the main students table
+            async function refreshStudentsTable() {
+                try {
+                    const response = await fetch('/api/students/'); // New API endpoint for all students
+                    const students = await response.json();
+
+                    studentsTableBody.empty(); // Clear existing rows
+
+                    if (students.length > 0) {
+                        students.forEach(student => {
+                            const totalAbsent = student.total_absent === null || student.total_absent === undefined ? 0 : student.total_absent;
+                            const studentName = student.name || 'Unnamed Student';
+                            const studentId = student.student_id || 'N/A';
+                            const imageUrl = student.image || '/static/assets/images/profile/default-user.jpg'; // Default image path
+
+                            const row = `
+                                <tr id="student-row-${student.rfid_uid}">
+                                    <td class="px-0">
+                                        <div class="d-flex align-items-center">
+                                            <div class="ms-3">
+                                                <h6 class="mb-0 fw-bolder">${studentId}</h6>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td class="px-0">
+                                        <div class="d-flex align-items-center">
+                                            <img src="${imageUrl}"
+                                                 class="rounded-circle"
+                                                 width="40"
+                                                 height="40"
+                                                 alt="${studentName}"
+                                                 style="object-fit: cover;"
+                                            />
+                                            <div class="ms-3">
+                                                <h6 class="mb-0 fw-bolder">${studentName}</h6>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td class="px-0">
+                                        <div class="d-flex align-items-center">
+                                            <div>
+                                                <h6 class="mb-0 fw-bolder">${student.rfid_uid}</h6>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td class="px-0 text-dark fw-medium text-end">
+                                        <button class="btn btn-warning edit-btn"
+                                                data-bs-toggle="modal"
+                                                data-bs-target="#editStudentModal"
+                                                data-rfid-uid="${student.rfid_uid}"
+                                                data-student-name="${student.name || ''}"
+                                                data-student-id="${student.student_id || ''}"
+                                                data-student-image-url="${student.image || ''}">
+                                            Edit
+                                        </button>
+                                        <button class="btn btn-danger delete-btn"
+                                                data-bs-toggle="modal"
+                                                data-bs-target="#confirmDeleteModal"
+                                                data-rfid-uid="${student.rfid_uid}"
+                                                data-student-name="${student.name || ''}">
+                                            Delete
+                                        </button>
+                                    </td>
+                                </tr>
+                            `;
+                            studentsTableBody.append(row);
+                        });
+                        totalStudentsCount.text(students.length); // Update total count
+                    } else {
+                        const newRow = $('<tr id="no-students-row"><td colspan="5" class="text-center">No students found.</td></tr>');
+                        studentsTableBody.append(newRow);
+                        totalStudentsCount.text(0); // Set total count to 0
+                    }
+                } catch (error) {
+                    console.error('Error refreshing students table:', error);
+                    showCustomMessageBox('Error', 'Failed to load students data. Please try again.', 'danger');
+                }
+            }
+
+            // --- Event Listeners ---
+
+            // Event listener for when the Edit Student modal is shown
+            editStudentModal.on('show.bs.modal', function (event) {
+                const button = $(event.relatedTarget);
+                const rfidUid = button.data('rfid-uid');
+                const studentName = button.data('student-name');
+                const studentId = button.data('student-id');
+                const studentImageUrl = button.data('student-image-url');
+
+                editModalRfidUidInput.val(rfidUid);
+                editModalRfidUidDisplay.val(rfidUid);
+                editModalStudentIdDisplay.val(studentId); // Display student ID (read-only)
+                editModalStudentNameInput.val(studentName);
+
+                editModalStudentImageInput.val(''); // Clear previous file input value
+
+                if (studentImageUrl) {
+                    editCurrentImagePreviewImg.attr('src', studentImageUrl);
+                    editCurrentImagePreview.show();
+                } else {
+                    editCurrentImagePreview.hide();
+                    editCurrentImagePreviewImg.attr('src', '');
+                }
+            });
+
+            // Event listener for the Save Changes button in the Edit Student modal
+            saveEditedStudentBtn.on('click', async function() {
+                const rfidUid = editModalRfidUidInput.val();
+                const name = editModalStudentNameInput.val();
+                const studentId = editModalStudentIdDisplay.val();
+                const imageFile = editModalStudentImageInput[0].files[0];
+
+                if (!name) {
+                    showCustomMessageBox('Validation Error', 'Student Name is required.', 'warning');
+                    return;
+                }
+
+                const formData = new FormData();
+                formData.append('rfid_uid', rfidUid);
+                formData.append('name', name);
+                formData.append("student_id",studentId);
+                if (imageFile) {
+                    formData.append('image', imageFile);
+                }
+                formData.append('csrfmiddlewaretoken', $('[name=csrfmiddlewaretoken]').val());
+
+                try {
+                    const response = await fetch('/api/update-student/', { // New API endpoint
+                        method: 'POST',
+                        body: formData,
+                    });
+
+                    const data = await response.json();
+
+                    if (response.ok) {
+                        showCustomMessageBox('Success', 'Student updated successfully!', 'success');
+                        editStudentModal.modal('hide');
+                        await refreshStudentsTable(); // Refresh table after successful update
+                    } else {
+                        showCustomMessageBox('Error', data.message || 'Failed to update student.', 'danger');
+                        console.error('Server error:', data);
+                    }
+                } catch (error) {
+                    console.error('Network or unexpected error:', error);
+                    showCustomMessageBox('Error', 'An error occurred while trying to update the student. Please check console for details.', 'danger');
+                }
+            });
+
+            // Event listener for when the Delete Confirmation modal is shown
+            confirmDeleteModal.on('show.bs.modal', function (event) {
+                const button = $(event.relatedTarget);
+                rfidUidToDelete = button.data('rfid-uid'); // Store the UID for deletion
+                const studentName = button.data('student-name');
+
+                deleteRfidUidDisplay.text(rfidUidToDelete);
+                deleteStudentNameDisplay.text(studentName || 'Unnamed Student');
+            });
+
+            // Event listener for the "Delete" button inside the custom confirmation modal
+            confirmDeleteBtn.on('click', async function() {
+                confirmDeleteModal.modal('hide'); // Hide the confirmation modal immediately
+
+                try {
+                    const response = await fetch('/api/delete-student/', { // New API endpoint
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'X-CSRFToken': $('[name=csrfmiddlewaretoken]').val()
+                        },
+                        body: JSON.stringify({ rfid_uid: rfidUidToDelete })
+                    });
+
+                    const data = await response.json();
+
+                    if (response.ok) {
+                        showCustomMessageBox('Success', 'Student deleted successfully!', 'success');
+                        await refreshStudentsTable(); // Refresh table after successful deletion
+                    } else {
+                        showCustomMessageBox('Error', data.message || 'Failed to delete student.', 'danger');
+                        console.error('Server error:', data);
+                    }
+                } catch (error) {
+                    console.error('Network or unexpected error:', error);
+                    showCustomMessageBox('Error', 'An error occurred while trying to delete the student. Please check console for details.', 'danger');
+                }
+            });
+
+            // --- Initial Load ---
+            refreshStudentsTable(); // Load students data when the page is ready
+        });
+    </script>
+{% endblock %}
+    <!-- Generic Custom Message Box Modal (for alerts) -->
+    <div class="modal fade" id="customMessageBoxModal" tabindex="-1" aria-labelledby="customMessageBoxModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-sm">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title text-white" id="customMessageBoxModalLabel">Message</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body" id="customMessageBoxBody">
+                    <!-- Message content will be inserted here -->
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-primary" data-bs-dismiss="modal">OK</button>
+                </div>
+            </div>
+        </div>
+    </div>

@@ -1,0 +1,79 @@
+{% extends "base_dashboard.html" %}
+{% load static %}
+
+{% block extra_head %}
+{% endblock %}
+
+{% block sidebar %}
+    {% include "sidebar.html" %}
+{% endblock %}
+
+{% block main_content %}
+    <div class="row">
+        <div class="col-lg-3">
+            <div class="card w-100">
+                <div class="card-body">
+                    <div class="d-md-flex align-items-center">
+                        <div>
+                            <h4 class="card-title">Total Register</h4>
+                            <h2 class="m-0">{{ students|length }}</h4>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div> 
+
+        <div class="col-lg-3">
+            <div class="card w-100">
+                <div class="card-body">
+                    <div class="d-md-flex align-items-center">
+                        <div>
+                            <h4 class="card-title">Unauthorized</h4>
+                            <h2 class="m-0">{{ unauthorizeds|length }}</h4>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div> 
+        
+        <div class="col-lg-3">
+            <div class="card w-100">
+                <div class="card-body">
+                    <div class="d-md-flex align-items-center">
+                        <div>
+                            <h4 class="card-title">Today Checked-in</h4>
+                            <h2 class="m-0">{{ attendance_records|length }}</h4>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div> 
+        
+        <div class="col-lg-3">
+            <div class="card w-100">
+                <div class="card-body">
+                    <div class="d-md-flex align-items-center">
+                        <div>
+                            <h4 class="card-title">Today Register</h4>
+                            <h2 class="m-0">{{ todayRegister|length }}</h4>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div> 
+    </div>
+    <div class="row">
+        <div class="col-lg-12">
+            <div class="card w-100">
+                <div class="card-body">
+                    <div class="d-md-flex align-items-center">
+                        <div>
+                            <h4 class="card-title">This Week Attendance</h4>
+                        </div>
+                    </div>
+                    <div id="sales-overview" class="mt-4 mx-n6"></div>
+                </div>
+            </div>
+        </div> 
+    </div>
+{% endblock %}

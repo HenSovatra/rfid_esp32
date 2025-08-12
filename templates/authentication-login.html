@@ -1,0 +1,102 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>RFID Attendance System - Login</title>
+    <link rel="shortcut icon" type="image/png" href="{% static 'assets/images/logos/favicon.png' %}" />
+    <link rel="stylesheet" href="{% static 'assets/css/styles.min.css' %}" />
+</head>
+
+<body>
+    <!-- Body Wrapper -->
+    <div class="page-wrapper" id="main-wrapper" data-layout="vertical" data-navbarbg="skin6" data-sidebartype="full"
+        data-sidebar-position="fixed" data-header-position="fixed">
+        <div
+            class="position-relative overflow-hidden text-bg-light min-vh-100 d-flex align-items-center justify-content-center">
+            <div class="d-flex align-items-center justify-content-center w-100">
+                <div class="row justify-content-center w-100">
+                    <div class="col-md-8 col-lg-6 col-xxl-3">
+                        <div class="card mb-0">
+                            <div class="card-body">
+                                <a href="#" class="text-nowrap logo-img text-center d-block py-3 w-100">
+                                    <img src="{% static 'assets/images/logos/logo.svg' %}" alt="Logo">
+                                </a>
+                                <p class="text-center">RFID Attendance System</p>
+                                <form id="loginForm">
+                                    {% csrf_token %} {# Django's CSRF token for security #}
+                                    <div class="mb-3">
+                                        <label for="usernameTxt" class="form-label">Username</label>
+                                        <input type="text" class="form-control" id="usernameTxt" name="username" aria-describedby="usernameHelp" required>
+                                    </div>
+                                    <div class="mb-4">
+                                        <label for="passwordTxt" class="form-label">Password</label>
+                                        <input type="password" class="form-control" id="passwordTxt" name="password" required>
+                                    </div>
+                                    <div id="loginMessage" class="alert mt-3 d-none" role="alert">
+                                        {# Login messages will appear here #}
+                                    </div>
+                                    <button type="submit" class="btn btn-primary w-100 py-8 fs-4 mb-4 rounded-2" id="loginBtn">Sign In</button>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <script src="https://cdn.jsdelivr.net/npm/iconify-icon@1.0.8/dist/iconify-icon.min.js"></script>
+<script src="https://ajax.googleapis.com/ajax/libs/jquery/3.7.1/jquery.min.js"></script>
+    <script>
+        $(document).ready(function() {
+            const loginForm = $('#loginForm');
+            const usernameInput = $('#usernameTxt');
+            const passwordInput = $('#passwordTxt');
+            const loginBtn = $('#loginBtn');
+            const loginMessage = $('#loginMessage');
+
+            loginForm.on('submit', async function(event) {
+                event.preventDefault(); // Prevent default form submission
+
+                loginBtn.prop('disabled', true).text('Signing In...'); // Disable button and show loading
+
+                const username = usernameInput.val();
+                const password = passwordInput.val();
+                const csrfToken = $('[name=csrfmiddlewaretoken]').val();
+
+                try {
+                    const response = await fetch('/api/login/', { // Your new login API endpoint
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'X-CSRFToken': csrfToken
+                        },
+                        body: JSON.stringify({ username: username, password: password })
+                    });
+
+                    const data = await response.json();
+
+                    loginMessage.removeClass('d-none alert-success alert-danger').text(''); // Clear previous messages
+
+                    if (response.ok) {
+                        loginMessage.addClass('alert-success').text(data.message || 'Login successful!');
+                        // Redirect to the dashboard or a success page
+                        window.location.href = data.redirect_url || '/'; // Use redirect_url from backend
+                    } else {
+                        loginMessage.addClass('alert-danger').text(data.message || 'Login failed. Please check your credentials.');
+                    }
+                } catch (error) {
+                    console.error('Network or unexpected error during login:', error);
+                    loginMessage.addClass('alert-danger').text('An unexpected error occurred. Please try again.');
+                } finally {
+                    loginBtn.prop('disabled', false).text('Sign In'); // Re-enable button
+                }
+            });
+        });
+    </script>
+</body>
+
+</html>

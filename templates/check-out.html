@@ -1,0 +1,320 @@
+{% extends "base_dashboard.html" %}
+{% load static %}
+
+{% block extra_head %}
+    <style>
+        /* Custom styles for the notification modal (if still in use for other pages) */
+        #scanNotificationModal .modal-dialog {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            margin: 0;
+            transform: translateX(100%); /* Start off-screen to the right */
+            transition: transform 0.3s ease-out;
+            pointer-events: none; /* Allow clicks through when hidden */
+        }
+        #scanNotificationModal.show .modal-dialog {
+            transform: translateX(0); /* Slide in */
+            pointer-events: auto; /* Enable clicks when shown */
+        }
+        #scanNotificationModal .modal-content {
+            border-radius: 0.5rem;
+            box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.15);
+        }
+        #scanNotificationModal .modal-header {
+            border-bottom: none;
+            padding-bottom: 0;
+        }
+        #scanNotificationModal .modal-body {
+            padding-top: 0;
+        }
+    </style>
+{% endblock %}
+
+{% block sidebar %}
+    {% include "sidebar.html" %}
+{% endblock %}
+
+{% block main_content %}
+    <div class="row">
+        <div class="col-lg-3">
+            <div class="card w-100">
+                <div class="card-body">
+                    <div class="d-md-flex align-items-center">
+                        <div>
+                            <h4 class="card-title">Total Checked-Out</h4>
+                            <h3 class="mb-0" id="total-checked-in-count">0</h3> {# Changed ID to accurately reflect its purpose #}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="row">
+        <div class="col-lg-12">
+            <div class="card w-100">
+                <div class="card-body">
+                    <div class="d-flex flex-column flex-md-row align-items-center justify-content-between mb-4">
+                        <div>
+                            <h4 class="fs-4 fw-bold text-dark">Checked-Out Students</h4>
+                        </div>
+                        <div class="d-flex flex-column flex-sm-row align-items-center space-y-2 space-sm-x-4 mt-3 mt-md-0">
+                            <input type="date" class="form-control me-sm-2 mb-2 mb-sm-0" id="attendanceDateFilter">
+                            <button id="exportExcelButton" class="w-100 w-sm-auto btn btn-success fw-bold py-2 px-4 shadow-sm">
+                                Export as Excel
+                            </button>
+                        </div>
+                    </div>
+                    <div class="table-responsive mt-3">
+                        <table class="table mb-0 text-nowrap varient-table align-middle fs-3" id="checkedInStudentsTable"> {# New ID for clarity #}
+                            <thead>
+                                <tr>
+                                    <th scope="col" class="px-0 text-muted">ID</th>
+                                    <th scope="col" class="px-0 text-muted">Name</th>
+                                    <th scope="col" class="px-0 text-muted">Check Out Time</th>
+                                    <th scope="col" class="px-0 text-muted">Date</th>
+                                </tr>
+                            </thead>
+                            <tbody id="checkedInStudentsTableBody">
+                                {# Rows will be populated by JavaScript #}
+                                <tr id="no-checked-in-data-row">
+                                    <td colspan="4" class="text-center">No checked-in students found for this date.</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Generic Custom Message Box Modal (for alerts) -->
+    <div class="modal fade" id="customMessageBoxModal" tabindex="-1" aria-labelledby="customMessageBoxModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-sm">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title text-white" id="customMessageBoxModalLabel">Message</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body" id="customMessageBoxBody">
+                    <!-- Message content will be inserted here -->
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-primary" data-bs-dismiss="modal">OK</button>
+                </div>
+            </div>
+        </div>
+    </div>
+{% endblock %}
+
+{% block extra_js %}
+    <script>
+        $(document).ready(function() {
+            // Elements for the checked-in students table
+            const attendanceDateFilter = $('#attendanceDateFilter');
+            const checkedInStudentsTableBody = $('#checkedInStudentsTableBody');
+            const totalCheckedInCount = $('#total-checked-in-count'); // Updated ID
+            const exportExcelButton = $('#exportExcelButton');
+
+            // Generic Custom Message Box Modal elements (for alerts)
+            const customMessageBoxModal = $('#customMessageBoxModal');
+            const customMessageBoxModalLabel = $('#customMessageBoxModalLabel');
+            const customMessageBoxBody = $('#customMessageBoxBody');
+
+            // --- Helper Functions ---
+
+            // Function to show a generic custom message box (replaces native alert)
+            function showCustomMessageBox(title, message, type = 'info') {
+                customMessageBoxModalLabel.text(title);
+                customMessageBoxBody.text(message);
+                customMessageBoxModal.find('.modal-header').removeClass('bg-success bg-danger bg-info bg-warning').addClass(`bg-${type}`);
+                customMessageBoxModal.find('.modal-title').removeClass('text-white').addClass('text-white');
+                customMessageBoxModal.modal('show');
+            }
+
+            // Function to format time string (e.g., "08:00 AM")
+            function formatTime(datetimeString) {
+                if (!datetimeString || datetimeString === 'N/A') return 'N/A';
+                try {
+                    const options = { hour: 'numeric', minute: 'numeric', hour12: true };
+                    return new Date(datetimeString).toLocaleString(undefined, options);
+                } catch (e) {
+                    console.error("Error formatting time:", datetimeString, e);
+                    return 'Invalid Time';
+                }
+            }
+
+            // Function to format date string (e.g., "July 28, 2025")
+            function formatDate(datetimeString) {
+                if (!datetimeString || datetimeString === 'N/A') return 'N/A';
+                try {
+                    const options = { year: 'numeric', month: 'long', day: 'numeric' };
+                    // If the input is just a date string (YYYY-MM-DD), parse it directly
+                    // If it's a full datetime string, Date object handles it
+                    return new Date(datetimeString).toLocaleString(undefined, options);
+                } catch (e) {
+                    console.error("Error formatting date:", datetimeString, e);
+                    return 'Invalid Date';
+                }
+            }
+
+            // Function to fetch and render checked-in students for a specific date
+            async function fetchAndRenderCheckedInAttendance(date) {
+                try {
+                    // Show loading indicator if desired
+                    checkedInStudentsTableBody.empty();
+                    checkedInStudentsTableBody.append('<tr><td colspan="4" class="text-center">Loading...</td></tr>');
+
+                    const response = await fetch(`/api/attendance-checkout-by-date/?date=${date}`); // Endpoint from previous discussion
+                    const attendanceRecords = await response.json();
+
+                    checkedInStudentsTableBody.empty(); // Clear loading indicator
+
+                    if (response.ok) {
+                        if (attendanceRecords.length > 0) {
+                            attendanceRecords.forEach(record => {
+                                const studentName = record.student_name || 'Unnamed Student';
+                                const studentId = record.student_id || 'N/A';
+                                const checkInTime = formatTime(record.check_out_time);
+                                const recordDate = formatDate(record.date); // Use formatDate for the date column
+
+                                const row = `
+                                    <tr>
+                                        <td class="px-0">
+                                            <div class="d-flex align-items-center">
+                                                <div class="ms-3">
+                                                    <h6 class="mb-0 fw-bolder">${studentId}</h6>
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td class="px-0">
+                                            <div class="d-flex align-items-center">
+                                                <img src="${record.image_url || '/static/assets/images/profile/default-user.jpg'}"
+                                                     class="rounded-circle"
+                                                     width="40"
+                                                     height="40"
+                                                     alt="${studentName}"
+                                                     style="object-fit: cover;"
+                                                />
+                                                <div class="ms-3">
+                                                    <h6 class="mb-0 fw-bolder">${studentName}</h6>
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td class="px-0">
+                                            <div class="d-flex align-items-center">
+                                                <div>
+                                                    <h6 class="mb-0 fw-bolder">${checkInTime}</h6>
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td class="px-0">
+                                            <div class="d-flex align-items-center">
+                                                <div>
+                                                    <h6 class="mb-0 fw-bolder">${recordDate}</h6>
+                                                </div>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                `;
+                                checkedInStudentsTableBody.append(row);
+                            });
+                            totalCheckedInCount.text(attendanceRecords.length); // Update total count
+                        } else {
+                            const newRow = $('<tr id="no-checked-in-data-row"><td colspan="4" class="text-center">No checked-in students found for this date.</td></tr>');
+                            checkedInStudentsTableBody.append(newRow);
+                            totalCheckedInCount.text(0); // Set total count to 0
+                        }
+                    } else {
+                        showCustomMessageBox('Error', data.message || 'Failed to load checked-in students data.', 'danger');
+                        totalCheckedInCount.text(0);
+                    }
+                } catch (error) {
+                    console.error('Network or unexpected error fetching checked-in attendance:', error);
+                    showCustomMessageBox('Error', 'An error occurred while loading checked-in students data. Please check console for details.', 'danger');
+                    totalCheckedInCount.text(0);
+                }
+            }
+
+            // --- Initial Load and Event Listeners ---
+
+            // Set initial date filter to today and load data
+            const today = new Date();
+            const year = today.getFullYear();
+            const month = String(today.getMonth() + 1).padStart(2, '0'); // Months are 0-indexed
+            const day = String(today.getDate()).padStart(2, '0');
+            const formattedToday = `${year}-${month}-${day}`;
+            attendanceDateFilter.val(formattedToday); // Set the date input to today's date
+            fetchAndRenderCheckedInAttendance(formattedToday); // Load attendance for today initially
+
+            // Event listener for date filter change
+            attendanceDateFilter.on('change', function() {
+                const selectedDate = $(this).val();
+                if (selectedDate) {
+                    fetchAndRenderCheckedInAttendance(selectedDate);
+                } else {
+                    // Handle case where date is cleared (e.g., show empty table or default to today)
+                    checkedInStudentsTableBody.empty();
+                    checkedInStudentsTableBody.append('<tr id="no-checked-in-data-row"><td colspan="4" class="text-center">Please select a date.</td></tr>');
+                    totalCheckedInCount.text(0);
+                }
+            });
+
+            function exportTableToExcel() {
+                const table = $('#checkedInStudentsTable');
+                let csv = [];
+                
+                // Get headers from the table and push them to the CSV array
+                const headers = table.find('thead th');
+                const headerRow = $.map(headers, header => `"${$(header).text().trim()}"`).join(',');
+                csv.push(headerRow);
+                
+                // Get rows from the table body
+                const rows = table.find('tbody tr');
+                
+                // Check if there is data in the table (not just the "No data" row)
+                if (rows.length === 1 && $(rows[0]).attr('id') === 'no-checked-in-data-row') {
+                    showCustomMessageBox('No Data', 'There is no data to export for the selected date.', 'info');
+                    return;
+                }
+
+                // Iterate through the rows and cells to build the CSV string
+                rows.each(function() {
+                    const rowData = [];
+                    const cells = $(this).find('td');
+                    cells.each(function(index) {
+                        // The second column contains an image and a div, so we need to get the text content of the div
+                        if (index === 1) {
+                            const studentName = $(this).find('.ms-3');
+                            rowData.push(`"${studentName.text().trim()}"`);
+                        } else {
+                            // For other columns, get the text content directly
+                            rowData.push(`"${$(this).text().trim()}"`);
+                        }
+                    });
+                    csv.push(rowData.join(','));
+                });
+
+                // Create a Blob from the CSV data
+                const csvString = csv.join('\n');
+                const blob = new Blob([csvString], { type: 'text/csv;charset=utf-8;' });
+                
+                // Create a temporary link element to trigger the download
+                const link = document.createElement("a");
+                const url = URL.createObjectURL(blob);
+                link.setAttribute("href", url);
+                
+                // Get the current date filter value for the filename
+                const selectedDate = attendanceDateFilter.val() || 'all';
+                link.setAttribute("download", `attendance_${selectedDate}.csv`);
+                
+                // Append the link to the body, click it, and then remove it
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+            }
+            
+            exportExcelButton.on('click', exportTableToExcel);
+        });
+    </script>
+{% endblock %}

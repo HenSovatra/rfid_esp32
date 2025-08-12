@@ -1,0 +1,318 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>RFID Attendance System Dashboard</title> {# Updated title #}
+    <link rel="shortcut icon" type="image/png" href="{% static 'assets/images/logos/favicon.png' %}" />
+    <link rel="stylesheet" type="text/css" href="{% static 'assets/css/styles.min.css' %}">
+    <!-- Add Tabler Icons CSS if you are using ti- icons -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-web@latest/dist/tabler-icons.min.css">
+    <meta name="csrf-token" content="{{ csrf_token }}">
+    {% block extra_head %}{% endblock %} {# Placeholder for extra head content from child templates #}
+</head>
+<style>
+    /* Custom styles for the notification modal */
+    #scanNotificationModal .modal-dialog {
+        position: fixed;
+        top: 20px;
+        right: 20px;
+        margin: 0;
+        transform: translateX(100%);
+        transition: transform 0.3s ease-out;
+        pointer-events: none;
+    }
+
+    #scanNotificationModal.show .modal-dialog {
+        transform: translateX(0);
+        pointer-events: auto;
+    }
+
+    #scanNotificationModal .modal-content {
+        border-radius: 0.5rem;
+        box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.15);
+    }
+
+    #scanNotificationModal .modal-header {
+        border-bottom: none;
+        padding-bottom: 0;
+    }
+
+    #scanNotificationModal .modal-body {
+        padding-top: 0;
+    }
+</style>
+
+<body>
+    <!-- Body Wrapper -->
+    <div class="page-wrapper" id="main-wrapper" data-layout="vertical" data-navbarbg="skin6" data-sidebartype="full"
+        data-sidebar-position="fixed" data-header-position="fixed">
+
+        <!-- App Topstrip (Header) -->
+        <div class="app-topstrip bg-dark py-6 px-3 w-100 d-lg-flex align-items-center justify-content-between">
+            <div class="d-flex align-items-center justify-content-center gap-5 mb-2 mb-lg-0">
+                <a class="d-flex justify-content-center" href="#">
+                    <img src="" alt="" width="150"> {# Consider adding a logo here #}
+                </a>
+            </div>
+            <div class="d-lg-flex align-items-center gap-2">
+                <h3 class="text-white mb-2 mb-lg-0 fs-5 text-center">Welcome, {{ user.username|default:"Genyuro" }}!</h3> {# Display username #}
+                <div class="d-flex align-items-center justify-content-center gap-2">
+                    <div class="dropdown d-flex">
+                        <a class="btn btn-primary d-flex align-items-center gap-1 " href="javascript:void(0)" id="drop4"
+                            data-bs-toggle="dropdown" aria-expanded="false">
+                            <i class="ti ti-user fs-6"></i> {# User icon #}
+                            {{ user.username|default:"Guest" }} {# Display username in dropdown trigger #}
+                        </a>
+                        <div class="dropdown-menu dropdown-menu-end dropdown-menu-animate-up" aria-labelledby="drop4">
+                            <div class="message-body">
+                                <a href="javascript:void(0)" class="d-flex align-items-center gap-2 dropdown-item">
+                                    <i class="ti ti-user fs-6"></i>
+                                    <p class="mb-0 fs-3">My Profile</p>
+                                </a>
+                                <a href="#" class="btn btn-outline-primary mx-3 mt-2 d-block" id="logoutButton">Logout</a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        {# Sidebar will be included here by child templates #}
+        {# The sidebar content itself (from sidebar.html) needs to be wrapped in an offcanvas structure #}
+        {% block sidebar %}{% endblock %}
+
+        <!-- Main Wrapper for Content -->
+        <div class="body-wrapper">
+            <header class="app-header">
+                <nav class="navbar navbar-expand-lg navbar-light">
+                    {# NEW: Sidebar Toggle Button for smaller devices #}
+                    <button class="navbar-toggler d-lg-none" type="button" data-bs-toggle="offcanvas"
+                        data-bs-target="#leftSidebar" aria-controls="leftSidebar" aria-expanded="false"
+                        aria-label="Toggle navigation">
+                        <span class="navbar-toggler-icon"></span>
+                    </button>
+                    <div class="navbar-collapse justify-content-end px-0" id="navbarNav">
+                        <ul class="navbar-nav flex-row ms-auto align-items-center justify-content-end">
+                            <li class="nav-item dropdown">
+                                <a class="nav-link " href="javascript:void(0)" id="drop2" data-bs-toggle="dropdown"
+                                    aria-expanded="false">
+                                    <img src="{% static 'assets/images/profile/user-1.jpg' %}" alt="" width="35"
+                                        height="35" class="rounded-circle">
+                                </a>
+                                <div class="dropdown-menu dropdown-menu-end dropdown-menu-animate-up"
+                                    aria-labelledby="drop2">
+                                    <div class="message-body">
+                                        <a href="javascript:void(0)" class="d-flex align-items-center gap-2 dropdown-item">
+                                            <i class="ti ti-user fs-6"></i>
+                                            <p class="mb-0 fs-3">My Profile</p>
+                                        </a>
+                                        {# This logout button is redundant if you have one in the topstrip. Choose one. #}
+                                        <a href="#" class="btn btn-outline-primary mx-3 mt-2 d-block" id="logoutButton2">Logout</a>
+                                    </div>
+                                </div>
+                            </li>
+                        </ul>
+                    </div>
+                </nav>
+            </header>
+
+            <div class="container-fluid" style="margin-top: 120px;">
+                {% block main_content %}{% endblock %}
+            </div>
+
+        </div>
+    </div>
+    {# RFID Scan Notification Modal (moved here for better placement, but can be in extra_js block if preferred) #}
+    <div class="modal fade" id="scanNotificationModal" tabindex="-1" aria-labelledby="scanNotificationModalLabel"
+        aria-hidden="true">
+        <div class="modal-dialog modal-sm">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="scanNotificationModalLabel">New RFID Scan!</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <p><strong>RFID UID:</strong> <span id="notificationRfidUid"></span></p>
+                    <p><strong>Status:</strong> <span id="notificationStatus"></span></p>
+                    <p class="text-muted small">This dialog will close automatically.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+    <script src="{% static 'assets/libs/jquery/dist/jquery.min.js' %}"></script>
+    <script src="{% static 'assets/libs/bootstrap/dist/js/bootstrap.bundle.min.js' %}"></script>
+    <script src="{% static 'assets/js/sidebarmenu.js' %}"></script>
+    <script src="{% static 'assets/js/app.min.js' %}"></script>
+    <script src="{% static 'assets/libs/apexcharts/dist/apexcharts.min.js' %}"></script>
+    <script src="{% static 'assets/libs/simplebar/dist/simplebar.js' %}"></script>
+    <script src="{% static 'assets/js/dashboard.js' %}"></script>
+    <script src="https://cdn.jsdelivr.net/npm/iconify-icon@1.0.8/dist/iconify-icon.min.js"></script>
+    <script>
+        $(document).ready(function () {
+
+            // Handle logout button clicks
+            // Ensure both logout buttons (if present) trigger the same logic
+            $('#logoutButton, #logoutButton2').on('click', async function (event) {
+                event.preventDefault(); // Prevent default link behavior
+
+                try {
+                    const csrfToken = $('meta[name="csrf-token"]').attr('content'); // Get CSRF token from meta tag
+
+                    const response = await fetch('/api/logout/', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'X-CSRFToken': csrfToken
+                        },
+                        body: JSON.stringify({}) // Empty body for a POST logout
+                    });
+
+                    const data = await response.json();
+
+                    if (response.ok) {
+                        console.log(data.message);
+                        // Redirect to the login page after successful logout
+                        window.location.href = data.redirect_url || '/login-view/'; // Use the specified login URL
+                    } else {
+                        console.error('Logout failed:', data.message);
+                        // Use your custom message box if available, otherwise alert
+                        if (typeof showCustomMessageBox === 'function') {
+                            showCustomMessageBox('Logout Error', data.message || 'An unknown error occurred during logout.', 'danger');
+                        } else {
+                            alert('Logout failed: ' + (data.message || 'An unknown error occurred.'));
+                        }
+                    }
+                } catch (error) {
+                    console.error('Network or unexpected error during logout:', error);
+                    if (typeof showCustomMessageBox === 'function') {
+                        showCustomMessageBox('Network Error', 'An error occurred during logout. Please check console for details.', 'danger');
+                    } else {
+                        alert('An error occurred during logout. Please try again.');
+                    }
+                }
+            });
+
+
+            // RFID Scan Notification Logic (kept from previous context)
+            const scanNotificationModal = $('#scanNotificationModal');
+            const notificationRfidUid = $('#notificationRfidUid');
+            const notificationStatus = $('#notificationStatus');
+            let lastNotifiedScanData = { rfid_uid: null, timestamp: null };
+            const pollingInterval = 3000; // Poll every 3 seconds
+            const notificationDisplayDuration = 5000; // Show notification for 5 seconds
+            let notificationTimeout; // To store the timeout for auto-hiding the notification
+
+            // Assuming these are defined in a child template or dashboard.js, but included here for completeness
+            // if this is the only place they are defined.
+            // var totalUnauthorizedCount = $("#unauthorized-amount"); // This ID is likely in unauthorized.html
+            // var unauthorizedStudentsTableBody = $('#unauthorizedStudentsTable tbody'); // This ID is likely in unauthorized.html
+
+            // Function to show a generic custom message box (replaces native alert)
+            // This function should ideally be in a global JS file or defined once in base_dashboard.html
+            function showCustomMessageBox(title, message, type = 'info') {
+                const msgBoxModal = $('#customMessageBoxModal'); // Assuming this modal exists in base_dashboard or a child
+                const msgBoxTitle = $('#customMessageBoxModalLabel');
+                const msgBoxBody = $('#customMessageBoxBody');
+
+                if (msgBoxModal.length) { // Check if the modal elements exist
+                    msgBoxTitle.text(title);
+                    msgBoxBody.text(message);
+                    msgBoxModal.find('.modal-header').removeClass('bg-success bg-danger bg-info').addClass(`bg-${type}`);
+                    msgBoxModal.find('.modal-title').removeClass('text-white').addClass('text-white');
+                    msgBoxModal.modal('show');
+                } else {
+                    console.warn("Custom message box modal elements not found. Falling back to alert().");
+                    alert(`${title}: ${message}`);
+                }
+            }
+
+            // Function to format datetime string (kept from previous context)
+            function formatDateTime(datetimeString) {
+                if (!datetimeString) return 'N/A';
+                const options = { year: 'numeric', month: 'long', day: 'numeric', hour: 'numeric', minute: 'numeric', hour12: true };
+                return new Date(datetimeString).toLocaleString(undefined, options);
+            }
+
+            // Placeholder for refreshUnauthorizedStudentsTable (assuming it's defined in unauthorized.html's extra_js)
+            // If this function is truly needed here, it should be defined globally or passed.
+            async function refreshUnauthorizedStudentsTable() {
+                // This function is likely defined in unauthorized.html's extra_js block.
+                // If it needs to be called from here, it should be made globally accessible
+                // or passed as a callback. For now, it's a placeholder to avoid errors.
+                console.warn("refreshUnauthorizedStudentsTable called from base_dashboard.js. Ensure it's globally accessible if needed here.");
+                // Example of how it might be called if it's in a global scope:
+                // if (typeof window.refreshUnauthorizedStudentsTable === 'function') {
+                //     await window.refreshUnauthorizedStudentsTable();
+                // }
+            }
+
+
+            // Function to poll the Django backend for the latest scan status
+            async function pollForNewScans() {
+                try {
+                    const response = await fetch('/api/latest-scan-status/'); // New API endpoint
+                    const data = await response.json();
+
+                    if (response.ok && data.rfid_uid) {
+                        // Compare incoming data with last notified data, including timestamp
+                        const incomingTimestamp = new Date(data.timestamp).getTime();
+                        const lastNotifiedTimestamp = lastNotifiedScanData.timestamp ? new Date(lastNotifiedScanData.timestamp).getTime() : 0;
+
+                        // Only show notification if:
+                        // 1. It's a different RFID UID
+                        // OR 2. It's the same RFID UID but with a NEWER timestamp (new scan event)
+                        // AND 3. The notification modal is not already open
+                        if ((data.rfid_uid !== lastNotifiedScanData.rfid_uid || incomingTimestamp > lastNotifiedTimestamp) && !scanNotificationModal.hasClass('show')) {
+                            // Update the last notified scan data
+                            lastNotifiedScanData = { rfid_uid: data.rfid_uid, timestamp: data.timestamp };
+
+                            notificationRfidUid.text(data.rfid_uid);
+                            notificationStatus.text(data.status);
+
+                            // Clear any existing timeout to prevent multiple modals or premature closing
+                            if (notificationTimeout) {
+                                clearTimeout(notificationTimeout);
+                            }
+
+                            scanNotificationModal.modal('show'); // Show the notification modal
+                            await refreshUnauthorizedStudentsTable(); // Trigger table refresh
+
+                            // Automatically hide the modal after a few seconds
+                            notificationTimeout = setTimeout(() => {
+                                scanNotificationModal.modal('hide');
+                            }, notificationDisplayDuration);
+                        }
+                    }
+                } catch (error) {
+                    console.error('Error polling for new scans:', error);
+                }
+            }
+
+            // --- Initial Synchronization on Page Load ---
+            // Fetch the current latest scan status once on page load to initialize lastNotifiedScanData
+            // This prevents the notification from popping up for an old scan immediately after reload.
+            async function initializeLastNotifiedScan() {
+                try {
+                    const response = await fetch('/api/latest-scan-status/');
+                    const data = await response.json();
+                    if (response.ok && data.rfid_uid && data.timestamp) {
+                        lastNotifiedScanData = { rfid_uid: data.rfid_uid, timestamp: data.timestamp };
+                    }
+                } catch (error) {
+                    console.error('Error initializing last notified scan:', error);
+                }
+            }
+
+            // Call the initialization function immediately on document ready
+            initializeLastNotifiedScan();
+            // Start polling for new scans
+            setInterval(pollForNewScans, pollingInterval);
+        });
+    </script>
+    {% block extra_js %}{% endblock %}
+</body>
+
+</html>
